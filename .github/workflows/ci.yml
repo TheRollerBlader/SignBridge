@@ -30,6 +30,10 @@ jobs:
           cd frontend
           npm ci || npm install
 
+      - name: Lint frontend
+        run: |
+          npm --prefix frontend run lint
+
       - name: Typecheck and Build
         run: |
           npm --prefix frontend run build
@@ -37,3 +41,29 @@ jobs:
       - name: Run Vitest test suite
         run: |
           npm --prefix frontend test -- --run
+
+  python-contracts-and-syntax:
+    name: Backend Syntax & Contract Validation
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install schema validation dependency
+        run: |
+          python -m pip install --upgrade pip
+          pip install pydantic
+
+      - name: Bytecode-compile backend and contracts
+        run: |
+          python -m py_compile backend/*.py contracts/*.py
+
+      - name: Validate Pydantic domain contracts
+        run: |
+          python -c "import glob, importlib.util; [importlib.util.spec_from_file_location('m', p).loader.exec_module(importlib.util.module_from_spec(importlib.util.spec_from_file_location('m', p))) for p in sorted(glob.glob('contracts/*.py'))]"
