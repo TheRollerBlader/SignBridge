@@ -167,4 +167,103 @@ describe('TemporalSignStreamPipeline', () => {
 
     bridge.disconnect();
   });
+
+  it('handles null predictions, disconnected sockets, and syncLocalBridgeDialogue=false cleanly', () => {
+    const closedSocket = createMockSocket();
+    closedSocket.readyState = 3; // CLOSED
+    const bridge = new BidirectionalStreamBridge({ heartbeatIntervalMs: 60_000 });
+    bridge.connect(() => closedSocket);
+
+    const nullPredictor = vi.fn(() => null);
+    const pipeline = new TemporalSignStreamPipeline({
+      sessionId: 'sess-null-pred',
+      windowConfig: TEST_WINDOW_CONFIG,
+      bridge,
+      predictor: nullPredictor,
+      syncLocalBridgeDialogue: false,
+      maxMotionHistory: 2, // Clamped internally to minimum of 4
+    });
+
+    pipeline.ingestFrame(makeFrame(0, 100));
+    pipeline.ingestFrame(makeFrame(1, 140));
+    const third = pipeline.ingestFrame(makeFrame(2, 180));
+    expect(third.tensorDispatched).toBe(true);
+    expect(third.committedSegment).toBeNull();
+    expect(third.sentOverSocket).toBe(false);
+
+    // Direct async window prediction below instantCommitConfidence (0.92) stays pending on 1st window
+    const pending = pipeline.ingestWindowPrediction({
+      gloss: 'water',
+      confidence: 0.91,
+      startFrame: 0,
+      endFrame: 2,
+      startTimestampMs: 100,
+      endTimestampMs: 180,
+    });
+    expect(pending.segment).toBeNull();
+    expect(pipeline.getSnapshot().assemblyState.pendingGloss).toBe('WATER');
+
+    // Second window commits via stabilityWindows=2, while closed socket & syncLocalBridgeDialogue=false skip bridge emissions
+    const committed = pipeline.ingestWindowPrediction({
+      gloss: 'water',
+      confidence: 0.91,
+      startFrame: 1,
+      endFrame: 3,
+      startTimestampMs: 140,
+      endTimestampMs: 220,
+    });
+    expect(committed.segment?.gloss).toBe('WATER');
+    expect(committed.sentOverSocket).toBe(false);
+    expect(closedSocket.sentPayloads).toHaveLength(0);
+    expect(bridge.getMessages()).toHaveLength(0);
+
+    // Push 3 more frames (total 6) to verify maxMotionHistory clamps to 4, not 2
+    pipeline.ingestFrame(makeFrame(3, 220));
+    pipeline.ingestFrame(makeFrame(4, 260));
+    pipeline.ingestFrame(makeFrame(5, 300));
+    expect(pipeline.getSnapshot().motionHistory).toHaveLength(4);
+
+    bridge.disconnect();
+  });
+
+  it('assembles multi-gloss continuous phrase transcripts across stride cadences', () => {
+    const socket = createMockSocket();
+    const bridge = new BidirectionalStreamBridge({ heartbeatIntervalMs: 60_000 });
+    bridge.connect(() => socket);
+    socket.onopen?.({});
+
+    let callIdx = 0;
+    const sequence = [
+      { gloss: 'hello', confidence: 0.96 },
+      { gloss: 'please', confidence: 0.92 },
+    ];
+    const predictor = vi.fn(() => sequence[callIdx++] ?? null);
+
+    const pipeline = new TemporalSignStreamPipeline({
+      sessionId: 'sess-multi',
+      windowConfig: TEST_WINDOW_CONFIG,
+      bridge,
+      predictor,
+    });
+
+    // Frames 0..2 -> first tensor dispatch ('HELLO'), frame 3 -> stride wait, frame 4 -> second dispatch ('PLEASE')
+    pipeline.ingestFrame(makeFrame(0, 100));
+    pipeline.ingestFrame(makeFrame(1, 140));
+    const first = pipeline.ingestFrame(makeFrame(2, 180));
+    expect(first.committedSegment?.gloss).toBe('HELLO');
+
+    const strideWait = pipeline.ingestFrame(makeFrame(3, 220));
+    expect(strideWait.tensorDispatched).toBe(false);
+
+    const second = pipeline.ingestFrame(makeFrame(4, 260));
+    expect(second.tensorDispatched).toBe(true);
+    expect(second.committedSegment?.gloss).toBe('PLEASE');
+
+    const snap = pipeline.getSnapshot();
+    expect(snap.committedTranscript).toBe('HELLO PLEASE');
+    expect(snap.emittedSegmentCount).toBe(2);
+    expect(socket.sentPayloads).toHaveLength(2);
+
+    bridge.disconnect();
+  });
 });
