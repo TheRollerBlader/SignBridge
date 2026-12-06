@@ -5,6 +5,7 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 jobs:
   test-and-build:
@@ -34,6 +35,10 @@ jobs:
         run: |
           npm --prefix frontend run lint
 
+      - name: Strict TypeScript check
+        working-directory: frontend
+        run: npx tsc --noEmit -p tsconfig.app.json
+
       - name: Typecheck and Build
         run: |
           npm --prefix frontend run build
@@ -55,13 +60,14 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install schema validation dependency
+      - name: Install schema validation and lint dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install pydantic
+          pip install pydantic ruff
 
-      - name: Bytecode-compile backend and contracts
+      - name: Check Python syntax and undefined names
         run: |
+          ruff check --select=E9,F63,F7,F82 backend/ contracts/
           python -m py_compile backend/*.py contracts/*.py
 
       - name: Validate Pydantic domain contracts

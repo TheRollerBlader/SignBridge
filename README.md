@@ -371,6 +371,39 @@ python process_video.py input_video.mp4 output_video.mp4
 
 ---
 
+## Edge Inference, Temporal Streaming & Verification
+
+In addition to the FastAPI backend, `frontend/src/lib/` includes a client-side temporal streaming and edge-inference architecture with strict TypeScript contracts and Vitest unit coverage:
+
+```mermaid
+flowchart LR
+    LM["21-Point Hand Landmarks"] --> SMOOTH["TemporalLandmarkSmoother<br/>(EMA + Outlier Clamping)"]
+    SMOOTH --> RING["TemporalFrameRingBuffer<br/>(Stride Tensor [1, T, 63])"]
+    SMOOTH --> KIN["handKinematics.ts<br/>(Orthonormal Palm Basis + Curl)"]
+    RING --> WORKER["useOnnxInferenceWorker<br/>(Web Worker + Backpressure)"]
+    WORKER --> ASSEM["ContinuousPhraseAssembler<br/>(Hysteresis + Segment Merge)"]
+    ASSEM --> PIPE["TemporalSignStreamPipeline"]
+    PIPE --> BRIDGE["BidirectionalStreamBridge<br/>(WebSocket + Reconnect)"]
+    KIN --> PANEL["HandKinematicsPanel.tsx"]
+    PIPE --> TIMELINE["ContinuousPhraseTimeline.tsx"]
+```
+
+### Verification & CI Checks
+
+```bash
+# Run frontend unit and component tests (Vitest + React Testing Library)
+npm --prefix frontend test -- --run
+
+# Lint and build production bundle
+npm --prefix frontend run lint
+npm --prefix frontend run build
+
+# Verify backend Python syntax and Pydantic domain contracts
+python -m py_compile backend/*.py contracts/*.py
+```
+
+---
+
 ## Deployment
 
 The frontend is pre-configured for **Netlify** edge deployment via `netlify.toml`:
