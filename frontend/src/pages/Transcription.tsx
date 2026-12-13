@@ -1,4 +1,6 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { AslPlaybackVisualizer } from '../components/AslPlaybackVisualizer';
+import { buildPlaybackPlanFromTranscript } from '../lib/speechToAslIngestBridge';
 import { startLiveCaptionSession, type LiveCaptionHandle } from '../lib/liveCaption';
 
 const API_KEY_STORAGE_KEY = 'signbridge_gemini_api_key';
@@ -7,6 +9,7 @@ const Transcription = () => {
   const [listening, setListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [draft, setDraft] = useState('');
+  const [showAslPlayback, setShowAslPlayback] = useState(true);
   const [geminiKey, setGeminiKey] = useState(() => localStorage.getItem(API_KEY_STORAGE_KEY) ?? '');
   const [showKey, setShowKey] = useState(false);
   const [status, setStatus] = useState<{ text: string; tone: 'idle' | 'ok' | 'warn' | 'err' }>({
@@ -86,6 +89,16 @@ const Transcription = () => {
       stopAll();
     };
   }, [stopAll]);
+
+  const aslPlaybackPlan = useMemo(
+    () =>
+      buildPlaybackPlanFromTranscript(transcript || draft, [], {
+        sequenceId: 'live_caption_playback',
+        defaultTokenDurationMs: 650,
+        interSignGapMs: 90,
+      }),
+    [transcript, draft]
+  );
 
   const statusClasses =
     status.tone === 'ok'
@@ -178,6 +191,25 @@ const Transcription = () => {
           <code className="font-mono text-[0.65rem]">npm run dev:all</code> (Vite proxies WebSockets under{' '}
           <code className="font-mono text-[0.65rem]">/api</code>).
         </p>
+
+        <div className="mt-8 pt-6 border-t border-black/5">
+          <div className="flex items-center justify-between gap-4 mb-4">
+            <div>
+              <h3 className="text-sm font-semibold text-black/80">Reciprocal ASL Playback</h3>
+              <p className="text-xs text-black/50">
+                Streams spoken captions into ASL gloss timeline playback.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowAslPlayback((prev) => !prev)}
+              className="px-4 py-1.5 rounded-full text-xs font-semibold border border-black/10 bg-white/70 text-black/70 hover:bg-white"
+            >
+              {showAslPlayback ? 'Hide avatar' : 'Show avatar'}
+            </button>
+          </div>
+          {showAslPlayback ? <AslPlaybackVisualizer plan={aslPlaybackPlan} /> : null}
+        </div>
       </div>
     </main>
   );
