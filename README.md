@@ -386,6 +386,11 @@ flowchart LR
     PIPE --> BRIDGE["BidirectionalStreamBridge<br/>(WebSocket + Reconnect)"]
     KIN --> PANEL["HandKinematicsPanel.tsx"]
     PIPE --> TIMELINE["ContinuousPhraseTimeline.tsx"]
+
+    SPEECH["Live Captions / Transcript"] --> INGEST["speechToAslIngestBridge.ts<br/>(Gloss Tokenizer + NMM Inference)"]
+    INGEST --> PLAN["aslPlaybackSchema.ts<br/>(SpeechToSignPlaybackPlan)"]
+    PLAN --> INTERP["aslPoseInterpolator.ts<br/>(Co-Articulation Keyframe Blend)"]
+    INTERP --> AVATAR["AslPlaybackVisualizer.tsx<br/>(Transcription.tsx Playback)"]
 ```
 
 ### Verification & CI Checks
