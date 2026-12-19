@@ -11,6 +11,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from fastapi import WebSocket
 
 from google import genai
@@ -23,8 +24,6 @@ def _live_model() -> str:
         "gemini-2.5-flash-native-audio-preview-12-2025",
     )
 
-
-import re
 
 _JUNK_RE = re.compile(
     r"(\*\*|transcrib|translat(ed|ing|ion)|I('ve| have| am| will| can)|"

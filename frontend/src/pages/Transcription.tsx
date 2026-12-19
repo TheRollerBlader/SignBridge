@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AslPlaybackVisualizer } from '../components/AslPlaybackVisualizer';
+import { InferenceErrorBoundary } from '../components/InferenceErrorBoundary';
 import { buildPlaybackPlanFromTranscript } from '../lib/speechToAslIngestBridge';
 import { startLiveCaptionSession, type LiveCaptionHandle } from '../lib/liveCaption';
 
@@ -208,7 +209,14 @@ const Transcription = () => {
               {showAslPlayback ? 'Hide avatar' : 'Show avatar'}
             </button>
           </div>
-          {showAslPlayback ? <AslPlaybackVisualizer plan={aslPlaybackPlan} /> : null}
+          {showAslPlayback ? (
+            <InferenceErrorBoundary
+              fallbackTitle="ASL Playback Unavailable"
+              onReset={() => setShowAslPlayback(false)}
+            >
+              <AslPlaybackVisualizer plan={aslPlaybackPlan} />
+            </InferenceErrorBoundary>
+          ) : null}
         </div>
       </div>
     </main>
